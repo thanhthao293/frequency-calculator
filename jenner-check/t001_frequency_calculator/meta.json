@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_frequency_calculator",
+  "source_file": "Term_Project_v2.sas",
+  "source_blob_sha": "389a169764bce5a18dd42d6df3fae263553ac361",
+  "source_commit": "924d266b5dd0085ba2a34491e77db7bc2381898e",
+  "notes": "Whole script; folder_path set to the working dir, two small TMDB-shaped CSVs written by autoexec, and the README's %frequency_calculator('Action' 'Adventure') call appended."
+}

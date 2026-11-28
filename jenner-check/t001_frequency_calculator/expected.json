@@ -1,0 +1,18 @@
+{
+  "_captured_at": "2026-11-28T11:34:02.059763Z",
+  "_captured_run_id": "r_92bfb0e822a24343ad129f8ed9149b43",
+  "status": "ok",
+  "exit_code": 0,
+  "log_contains": [
+    "NOTE: 3 records were read from the infile '.\\tmdb_5000_movies.csv'.",
+    "NOTE: The data set WORK.MOVIES has 3 observations and 2 variables."
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": [],
+    "runtime_warnings": []
+  }
+}

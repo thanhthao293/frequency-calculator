@@ -1,0 +1,360 @@
+1          /* cap input rows for the captured run */
+2          options obs=100;
+NOTE: Option OBS changed to 100.
+3          /* write two small TMDB-shaped CSV files so the script's infile steps have data */
+4          data _null_;
+5            file ".\tmdb_5000_movies.csv";
+6            put 'budget,genres,homepage,id,original_language';
+7            put '1000,"[{""id"": 28, ""name"": ""Action""}, {""id"": 12, ""name"": ""Adventure""}]",http://a.example,1,en';
+8            put '2000,"[{""id"": 18, ""name"": ""Drama""}]",http://b.example,2,en';
+9            put '3000,"[{""id"": 28, ""name"": ""Action""}]",http://c.example,3,en';
+10         run;
+NOTE: DATA _null_
+
+NOTE: Writing to fileref .\tmdb_5000_movies.csv (/tmp/work/r_92bfb0e822a24343ad129f8ed9149b43/.\tmdb_5000_movies.csv)
+
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+11         data _null_;
+12           file ".\tmdb_5000_credits.csv";
+13           put 'movie_id,title,cast,crew';
+14           put '1,Alpha,"[{""cast_id"": 1, ""character"": ""X"", ""gender"": 2, ""id"": 10, ""name"": ""Ann Lee"", ""order"": 0}, {""cast_id"": 2, ""character"": ""Y"", ""gender"": 1, ""id"": 11, ""name"": ""Bob Ray"", ""order"": 1}]","[{""credit_id"": ""c1"", ""department"": ""Directing"", ""gender"": 2, ""id"": 10, ""job"": ""Director"", ""name"": ""Ann Lee""}, {""credit_id"": ""c2"", ""department"": ""Production"", ""gender"": 1, ""id"": 12, ""job"": ""Producer"", ""name"": ""Cy Dow""}]"';
+15           put '2,Beta,"[{""cast_id"": 1, ""character"": ""X"", ""gender"": 2, ""id"": 13, ""name"": ""Dee Fox"", ""order"": 0}]","[{""credit_id"": ""c3"", ""department"": ""Production"", ""gender"": 1, ""id"": 13, ""job"": ""Producer"", ""name"": ""Dee Fox""}]"';
+16           put '3,Gamma,"[{""cast_id"": 1, ""character"": ""X"", ""gender"": 2, ""id"": 14, ""name"": ""Eve Kim"", ""order"": 0}]","[{""credit_id"": ""c4"", ""department"": ""Directing"", ""gender"": 2, ""id"": 15, ""job"": ""Director"", ""name"": ""Gus Poe""}]"';
+17         run;
+NOTE: DATA _null_
+
+NOTE: Writing to fileref .\tmdb_5000_credits.csv (/tmp/work/r_92bfb0e822a24343ad129f8ed9149b43/.\tmdb_5000_credits.csv)
+
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+18
+19         /* Before running the file, please make sure to insert the right-hand side of the %let statement
+20         the path where the folder that contains both the 'tmdb_5000_movies.csv' and 'tmdb_5000_credits.csv'
+21         is located. */
+22         %let folder_path=.;
+23
+24         /* Term Project Description
+25         Task: Write a SAS macro that accepts a genre and reports the relative frequency of movies for which a
+26         producer, executive producer or director of a given movie also appeared as a cast member in that movie (as
+27         listed in the credits). Your macro should also allow the user to specify a list of genres to be compared.
+28
+29         Instructions: Before running the file, change the %let folder_path= statement to specify the folder
+30         where the 'tmdb_5000_movies.csv' and 'tmdb_5000_credits.csv' datasets are saved. This file has two sections.
+31         The first section preprocesses the two provided datasets and prepares the data for the macro to work on. The
+32         second section defines the macro to complete the assigned task. Running the whole file will execute both sections.
+33
+34         Finally, invoke the macro as in these examples:
+35
+36         %frequency_calculator('Action' 'Adventure');
+37
+38         %frequency_calculator('Action');
+39         */
+40
+41         *--------------- SECTION 1: PREPROCESSING THE DATA;
+42
+43         /* read in movies data */
+44         data movies;
+45         	infile "&folder_path.\tmdb_5000_movies.csv"
+46         		firstobs=2
+47         		lrecl=100000
+48         		dsd;
+49         	informat budget best32.;
+50         	informat genres $160.;
+51             informat homepage $82.;
+52             informat id best32.;
+53             input budget genres $ homepage $ id;
+54         	drop budget homepage;
+55         run;
+NOTE: DATA WORK.MOVIES
+
+NOTE: Reading from fileref .\tmdb_5000_movies.csv (.\tmdb_5000_movies.csv)
+
+NOTE: 3 records were read from the infile '.\tmdb_5000_movies.csv'.
+NOTE: The data set WORK.MOVIES has 3 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+56
+57         /* read in credits data */
+58         data credits;
+59         	infile "&folder_path.\tmdb_5000_credits.csv"
+60         		firstobs=2
+61         		obs=20
+62         		lrecl=100000
+63         		dsd;
+64         	informat movie_id best32.;
+65         	informat title $43.;
+66         	informat cast $28775.;
+67         	informat crew $30000.;
+68         	input movie_id title $ cast $ crew $;
+69         run;
+NOTE: DATA WORK.CREDITS
+
+NOTE: Reading from fileref .\tmdb_5000_credits.csv (.\tmdb_5000_credits.csv)
+
+NOTE: 3 records were read from the infile '.\tmdb_5000_credits.csv'.
+NOTE: The data set WORK.CREDITS has 3 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+70
+71         /* join the above two datasets to only get necessary columns */
+72         proc sql noprint;
+73         create table joined_data as select genres, id, credits.title, cast, crew
+74         	from movies
+75         	join credits
+76         	on movies.id = credits.movie_id;
+77
+78         select * from joined_data;
+79         quit;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.JOINED_DATA created.
+NOTE: PROC SQL statement used.
+80
+81         /* extract cast names */
+82         data cast;
+83         	set joined_data;
+84
+85         	ed_curly_cast = count(cast, '}');
+86         	do i=1 to ed_curly_cast;
+87         		cast_info = scan(cast, i, '}');
+88         		name_start = find(cast_info, '"name":') + 8;
+89         		name_end = find(cast_info, ':', name_start);
+90         		cast_name = scan(substr(cast_info, name_start, name_end - name_start), 1, '":');
+91         		output;
+92         	end;
+93
+94         	keep title genres cast_name;
+95         run;
+NOTE: DATA WORK.CAST
+
+
+NOTE: There were 3 observations read from the data set WORK.JOINED_DATA.
+NOTE: The data set WORK.CAST has 4 observations and 3 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+96
+97         /* extract crew names whose job is either producer, executive producer, or director */
+98         data crew;
+99             set joined_data;
+100
+101            ed_curly = count(crew, '}');
+102            do i = 1 to ed_curly;
+103                crew_info = scan(crew, i, '}');
+104                job_start = find(crew_info, '"job":') + 7;
+105                job_end = find(crew_info, '"', job_start);
+106                crew_job = scan(substr(crew_info, job_start, job_end - job_start), 1, ',');
+107                crew_job = strip(translate(crew_job, ' ', '"'));
+108
+109                /* keep crew members who are either a producer, executive producer, or director */
+110                if crew_job in ('Producer', 'Executive Producer', 'Director') then do;
+111                    name_start = find(crew_info, '"name":') + 8;
+112                    name_end = find(crew_info, '"', name_Start);
+113                    crew_name = scan(substr(crew_info, name_start, name_end - name_start), 1, ',');
+114                    crew_name = strip(translate(crew_name, ' ', '"'));
+115                    output;
+116                end;
+117            end;
+118
+119            keep title genres crew_name;
+120        run;
+NOTE: DATA WORK.CREW
+
+NOTE: Invalid third argument to function SUBSTR at line 106 column 25.
+NOTE: Invalid third argument to function SUBSTR at line 113 column 30.
+NOTE: Invalid third argument to function SUBSTR at line 106 column 25.
+NOTE: Invalid third argument to function SUBSTR at line 113 column 30.
+genres=[{"id": 28, "name": "Action"}, {"id": 12, "name": "Adventure"}] id=1 title=Alpha
+cast=[{"cast_id": 1, "character": "X", "gender": 2, "id": 10, "name": "Ann Lee", "order": 0}, {"cast_id": 2, "character": "Y", "gender": 1, "id": 11, "name": "Bob Ray", "order": 1}]
+crew=[{"credit_id": "c1", "department": "Directing", "gender": 2, "id": 10, "job": "Director", "name": "Ann Lee"}, {"credit_id": "c2", "department": "Production", "gender": 1, "id": 12, "job": "Producer", "name": "Cy Dow"}]
+ed_curly=2 i=3
+crew_info=, {"credit_id": "c2", "department": "Production", "gender": 1, "id": 12, "job": "Producer", "name": "Cy Dow"
+job_start=81 job_end=81 crew_job=Producer name_start=101 name_end=101 crew_name=Cy Dow _ERROR_=1 _N_=1
+NOTE: Invalid third argument to function SUBSTR at line 106 column 25.
+NOTE: Invalid third argument to function SUBSTR at line 113 column 30.
+genres=[{"id": 18, "name": "Drama"}] id=2 title=Beta
+cast=[{"cast_id": 1, "character": "X", "gender": 2, "id": 13, "name": "Dee Fox", "order": 0}]
+crew=[{"credit_id": "c3", "department": "Production", "gender": 1, "id": 13, "job": "Producer", "name": "Dee Fox"}]
+ed_curly=1 i=2
+crew_info=[{"credit_id": "c3", "department": "Production", "gender": 1, "id": 13, "job": "Producer", "name": "Dee Fox"
+job_start=80 job_end=80 crew_job=Producer name_start=100 name_end=100 crew_name=Dee Fox _ERROR_=1 _N_=2
+NOTE: Invalid third argument to function SUBSTR at line 106 column 25.
+NOTE: Invalid third argument to function SUBSTR at line 113 column 30.
+genres=[{"id": 28, "name": "Action"}] id=3 title=Gamma
+cast=[{"cast_id": 1, "character": "X", "gender": 2, "id": 14, "name": "Eve Kim", "order": 0}]
+crew=[{"credit_id": "c4", "department": "Directing", "gender": 2, "id": 15, "job": "Director", "name": "Gus Poe"}]
+ed_curly=1 i=2
+crew_info=[{"credit_id": "c4", "department": "Directing", "gender": 2, "id": 15, "job": "Director", "name": "Gus Poe"
+job_start=79 job_end=79 crew_job=Director name_start=99 name_end=99 crew_name=Gus Poe _ERROR_=1 _N_=3
+
+NOTE: There were 3 observations read from the data set WORK.JOINED_DATA.
+NOTE: The data set WORK.CREW has 4 observations and 3 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+121
+122        /* some crew member hold more than one job -> create duplicates */
+123        proc sort data=crew out=crew_clean nodupkey;
+124            by crew_name; *sort the dataset to remove duplicates;
+125        run;
+NOTE: PROC SORT data=WORK.CREW
+
+NOTE: There were 4 observations read from the data set WORK.CREW.
+NOTE: 0 observations with duplicate key values were deleted.
+NOTE: The data set WORK.CREW_CLEAN has 4 observations and 3 variables.
+NOTE: PROC SORT statement used.
+126
+127        /* combine the cast and the crew name extractions */
+128        proc sql;
+129            create table cast_crew as
+130            select a.genres, a.title, a.cast_name, b.crew_name
+131            from cast as a
+132            inner join crew_clean as b
+133            on a.title = b.title and a.genres = b.genres;
+134        quit;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.CAST_CREW created.
+NOTE: PROC SQL statement used.
+135
+136        /* expand genre list
+137           in cast_crew, each observation has a genre list. for example, ['Action', 'Adventure'].
+138           this data step will expand this observation into 2 rows for 'Action' and 'Adventure'
+139        */
+140        data expanded_genres;
+141            set cast_crew;
+142
+143            /* count the number of '}' aka number of genres in the list */
+144            ed_curly = count(genres, '}');
+145            do i = 1 to ed_curly;
+146                /* extract the ith genre in the list of genres */
+147                genre_info = scan(genres, i, '}');
+148                /* find the opening position of the ith genre */
+149                genre_start = find(genre_info, '"name":') + 8;
+150                /* find the position of ':' within genre_info starting from genre_start
+151                   aka find the ending position of the ith genre */
+152                genre_end = find(genre_info, ':', genre_start);
+153                /* extract the name of the ith genre */
+154                genre_name = scan(substr(genre_info, genre_start, genre_end - genre_start), 1, ',');
+155                /* remove double quotations and trailing blanks */
+156                genre_name = strip(translate(genre_name, ' ', '"'));
+157
+158                /* create a new row for each genre */
+159                output;
+160            end;
+161
+162            keep title genre_name cast_name crew_name;
+163        run;
+NOTE: DATA WORK.EXPANDED_GENRES
+
+NOTE: Invalid third argument to function SUBSTR at line 154 column 27.
+NOTE: Invalid third argument to function SUBSTR at line 154 column 27.
+genres=[{"id": 28, "name": "Action"}, {"id": 12, "name": "Adventure"}] title=Alpha cast_name=Ann Lee crew_name=Ann Lee
+ed_curly=2 i=3 genre_info=, {"id": 12, "name": "Adventure" genre_start=22 genre_end=0 genre_name=Adventure _ERROR_=1
+_N_=1
+NOTE: Invalid third argument to function SUBSTR at line 154 column 27.
+NOTE: Invalid third argument to function SUBSTR at line 154 column 27.
+genres=[{"id": 28, "name": "Action"}, {"id": 12, "name": "Adventure"}] title=Alpha cast_name=Bob Ray crew_name=Ann Lee
+ed_curly=2 i=3 genre_info=, {"id": 12, "name": "Adventure" genre_start=22 genre_end=0 genre_name=Adventure _ERROR_=1
+_N_=2
+NOTE: Invalid third argument to function SUBSTR at line 154 column 27.
+NOTE: Invalid third argument to function SUBSTR at line 154 column 27.
+genres=[{"id": 28, "name": "Action"}, {"id": 12, "name": "Adventure"}] title=Alpha cast_name=Ann Lee crew_name=Cy Dow
+ed_curly=2 i=3 genre_info=, {"id": 12, "name": "Adventure" genre_start=22 genre_end=0 genre_name=Adventure _ERROR_=1
+_N_=3
+NOTE: Invalid third argument to function SUBSTR at line 154 column 27.
+NOTE: Invalid third argument to function SUBSTR at line 154 column 27.
+genres=[{"id": 28, "name": "Action"}, {"id": 12, "name": "Adventure"}] title=Alpha cast_name=Bob Ray crew_name=Cy Dow
+ed_curly=2 i=3 genre_info=, {"id": 12, "name": "Adventure" genre_start=22 genre_end=0 genre_name=Adventure _ERROR_=1
+_N_=4
+NOTE: Invalid third argument to function SUBSTR at line 154 column 27.
+genres=[{"id": 18, "name": "Drama"}] title=Beta cast_name=Dee Fox crew_name=Dee Fox ed_curly=1 i=2
+genre_info=[{"id": 18, "name": "Drama" genre_start=21 genre_end=0 genre_name=Drama _ERROR_=1 _N_=5
+NOTE: Invalid third argument to function SUBSTR at line 154 column 27.
+genres=[{"id": 28, "name": "Action"}] title=Gamma cast_name=Eve Kim crew_name=Gus Poe ed_curly=1 i=2
+genre_info=[{"id": 28, "name": "Action" genre_start=21 genre_end=0 genre_name=Action _ERROR_=1 _N_=6
+
+NOTE: There were 6 observations read from the data set WORK.CAST_CREW.
+NOTE: The data set WORK.EXPANDED_GENRES has 10 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+164
+165        *--------------- SECTION 2: DEFINE THE MACRO;
+166
+167        %macro frequency_calculator(genre_list);
+168        	/* filter the data based on the genre list provided by the user */
+169            data filtered_genres;
+170                set expanded_genres;
+171                where genre_name in (&genre_list);
+172            run;
+173
+174            proc sql noprint;
+175        	    /* calculate the total number of movies in the movie database */
+176                select count(distinct title) into :total_titles
+177                from joined_data;
+178
+179                /* count the number of movies with matching crew_name and cast_name for each genre */
+180                create table genre_relative_frequency as
+181                select genre_name,
+182                       round(count(distinct title) / &total_titles, 0.01) as relative_frequency
+183                from filtered_genres
+184                where crew_name = cast_name
+185                group by genre_name;
+186            quit;
+187
+188            options validvarname=any; *let variable name contain blanks;
+189
+190        	/* rename the variables */
+191            data clean_frequency;
+192                set genre_relative_frequency;
+193                rename genre_name = 'Genre Name'n
+194                       relative_frequency = 'Relative Frequency'n;
+195            run;
+196
+197        	/* print the output */
+198            proc print data=clean_frequency noobs;
+199            run;
+200        %mend;
+201
+202
+203
+204
+205
+206
+207
+208
+209        %frequency_calculator('Action' 'Adventure');
+NOTE: DATA WORK.FILTERED_GENRES
+
+
+NOTE: There were 9 observations read from the data set WORK.EXPANDED_GENRES.
+      WHERE genre_name in ('Action', 'Adventure');
+NOTE: The data set WORK.FILTERED_GENRES has 9 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC SQL 
+
+NOTE: PROC SQL statement used.
+NOTE: PROC SQL 
+
+NOTE: Table WORK.GENRE_RELATIVE_FREQUENCY created.
+NOTE: PROC SQL statement used.
+NOTE: Option VALIDVARNAME changed to ANY.
+NOTE: DATA WORK.CLEAN_FREQUENCY
+
+
+NOTE: There were 2 observations read from the data set WORK.GENRE_RELATIVE_FREQUENCY.
+NOTE: The data set WORK.CLEAN_FREQUENCY has 2 observations and 2 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC PRINT data=WORK.CLEAN_FREQUENCY
+
+NOTE: PROC PRINT completed: 2 observations printed, 2 variables
